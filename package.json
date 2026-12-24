@@ -1,0 +1,16 @@
+{
+ "name": "mao-3d",
+ "version": "1.0.0",
+ "private": true,
+ "description": "Modelo 3D animado da mão e do punho para educação de pacientes",
+ "license": "MIT",
+ "type": "module",
+ "scripts": {
+  "dev": "vite --port 5181 --strictPort",
+  "build": "tsc --noEmit -p . && vite build",
+  "check": "tsc --noEmit -p .",
+  "inventario": "tsx tools/hand-inventario.ts"
+ },
+ "dependencies": { "three": "^0.186.1" },
+ "devDependencies": { "@types/three": "^0.186.0", "playwright": "^1.64.0", "tsx": "^4.19.2", "typescript": "^7.0.2", "vite": "^8.3.4" }
+}

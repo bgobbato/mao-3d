@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mão 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  #v { position: fixed; inset: 0; }
+  @media (min-width: 900px) { #v { left: 400px; } }
+  @media (max-width: 899px) { #v { bottom: 46vh; } #hud { left: 0 !important; right: 0; top: 54vh !important; bottom: 0; width: auto !important; max-height: none !important; border-radius: 12px 12px 0 0 !important; } }
+  .v3d-host { background: radial-gradient(circle at 50% 38%, #ffffff 0%, #eaf2f1 55%, #d5e3e2 100%); overflow: hidden; touch-action: none; }
+  #hud { position: fixed; left: 10px; top: 10px; z-index: 5; background: rgb(255 255 255 / 90%); padding: 8px 10px; border-radius: 10px; font-size: 13px; width: min(380px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 2px 10px rgb(0 0 0 / 10%); }
+  #hud b { color: #12404b; } #hud button { font: inherit; border: 1px solid #12404b; background: #fff; color: #12404b; border-radius: 8px; padding: 3px 9px; margin: 2px 2px 2px 0; cursor: pointer; }
+  #hud button.on { background: #12404b; color: #fff; } #hud p { margin: 4px 0; line-height: 1.35; } #hud label { margin-right: 10px; }
+  #tip { position: fixed; z-index: 6; max-width: 280px; background: rgb(11 45 53 / 95%); color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 13px; pointer-events: none; }
+  #tip p { margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div id="v"></div>
+<div id="hud">
+  <b id="ttl">Mão 3D</b>
+  <div id="pts"></div><hr>
+  <div id="sts"></div>
+  <div id="trs"></div>
+  <div><button id="prev">Anterior</button> <button id="next">Próxima etapa</button> <button id="rep">↻ Repetir</button></div>
+  <div id="vws"></div>
+  <p id="txt"></p><p id="stp"></p>
+  <label><input type="checkbox" id="lab"> Rótulos</label><label><input type="checkbox" id="skn"> Pele</label><label><input type="checkbox" id="oss"> Só ossos</label>
+</div>
+<div id="tip" hidden><b></b><p></p></div>
+<script type="module">
+  import { getHandViewer } from './src/hand/viewer.ts';
+  import { HAND_PATHOLOGIES } from './src/hand/ext/index.ts';
+  import { CARPAL_STATES, CARPAL_TREATMENTS } from './src/hand/catalog.ts';
+  const $ = id => document.getElementById(id);
+  const V = getHandViewer(); V.mount($('v'));
+  let state = 'normal', view = 'obliqua';
+  const TR = CARPAL_TREATMENTS[0];
+  const VIEWS = [['obliqua', 'Oblíqua'], ['axial', 'Corte axial'], ['palmar', 'Palmar'], ['volar', 'Túnel'], ['dorsal', 'Dorsal'], ['lateral', 'Lateral']];
+  const btn = (el, text, on, fn) => { const b = document.createElement('button'); b.textContent = text; b.className = on ? 'on' : ''; b.onclick = fn; $(el).appendChild(b); };
+  // o hash acompanha a escolha, para poder copiar o endereço
+  const save = () => { const q = new URLSearchParams(); const P = V.path; if (P) { q.set('p', P.id); q.set('e', V.stage); if (V.treat) { q.set('t', V.treat); q.set('s', V.pstep); } } else { q.set('e', state); if (V.st.treat) { q.set('t', V.st.treat); q.set('s', V.st.step); } if (view !== 'obliqua' && !V.st.treat) q.set('v', view); } for (const [k, id] of [['labels', 'lab'], ['skin', 'skn']]) if ($(id).checked) q.set(k, 1); history.replaceState(null, '', '#' + q); };
+  const done = () => { save(); render(); };
+  const pick = id => { V.setPathology(HAND_PATHOLOGIES.find(p => p.id === id) || null); if (!id) { state = 'normal'; view = 'obliqua'; V.setState(state); V.setTreatment(null); V.setView(view); } V.setLayer('labels', $('lab').checked); done(); };
+  const render = () => {
+    const P = V.path;
+    for (const id of ['pts', 'sts', 'trs', 'vws']) $(id).innerHTML = '';
+    btn('pts', 'Túnel do carpo', !P, () => pick(''));
+    for (const p of HAND_PATHOLOGIES) btn('pts', p.label, P === p, () => pick(p.id));
+    let tr = null, k = 0;
+    if (P) {
+      $('ttl').textContent = P.label;
+      for (const s of P.stages) btn('sts', s.label, s.id === (V.treat && V.stage === P.stages[0].id ? P.treatStage : V.stage), () => { V.setPathTreatment(null); V.setStage(s.id); done(); });
+      for (const t of P.treatments) btn('trs', t.label, V.treat === t.id, () => { V.setPathTreatment(V.treat === t.id ? null : t.id); done(); });
+      tr = P.treatments.find(t => t.id === V.treat); k = V.pstep;
+      const S = P.stages.find(s => s.id === V.stage);
+      $('txt').innerHTML = tr ? `<b>${tr.label}</b><br>${tr.resumo}<br><small>${tr.recuperacao}</small>` : `<b>${S.label}</b><br>${S.resumo}<br><small>${S.sinais.join(' · ')}</small>`;
+    } else {
+      $('ttl').textContent = 'Túnel do carpo';
+      for (const s of CARPAL_STATES) btn('sts', s.label, s.id === state, () => { state = s.id; V.setState(s.id); done(); });
+      btn('trs', TR.label, !!V.st.treat, () => { view = 'obliqua'; if (state === 'normal') { state = 'moderada'; V.setState(state); } V.setTreatment(V.st.treat ? null : 'liberacao'); done(); });
+      for (const [id, t] of VIEWS) btn('vws', t, id === (V.st.treat ? V.view : view), () => { view = id; V.setView(id); done(); });
+      tr = V.st.treat ? TR : null; k = V.st.step;
+      const S = CARPAL_STATES.find(s => s.id === state);
+      $('txt').innerHTML = tr ? `<b>${TR.label}</b><br>${TR.resumo}<br><small>${TR.recuperacao} ${TR.nota}</small>` : `<b>${S.label}</b><br>${S.resumo}<br><small>${S.sintomas.join(' · ')}</small>`;
+    }
+    $('stp').innerHTML = tr ? `<b>Etapa ${k}/${tr.steps.length}: ${tr.steps[k - 1].t}</b><br>${tr.steps[k - 1].x}` : '';
+    $('prev').hidden = $('next').hidden = !tr;
+  };
+  const go = d => { if (V.path) V.setPathStep(V.pstep + d); else V.setStep(V.st.step + d); done(); };
+  $('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+  $('rep').onclick = () => { V.freeze = null; V.replay(); render(); };
+  $('lab').onchange = e => { V.setLayer('labels', e.target.checked); save(); }; $('skn').onchange = e => { V.setLayer('skin', e.target.checked); save(); }; $('oss').onchange = e => V.setLayer('soft', !e.target.checked);
+  // #p=<doença>&e=<estágio>&t=<tratamento>&s=<etapa>&tt=<segundos fixos>&labels=1&skin=1
+  const applyHash = () => {
+    const q = new URLSearchParams(location.hash.slice(1));
+    const P = HAND_PATHOLOGIES.find(p => p.id === q.get('p')) || null;
+    V.freeze = q.has('tt') ? +q.get('tt') : null;
+    V.setPathology(P);
+    if (P) { V.setPathTreatment(null); V.setStage(q.get('e') || P.stages[0].id); if (q.get('t')) { V.setPathTreatment(q.get('t')); V.setPathStep(+(q.get('s') || 1)); } }
+    else {
+      state = q.get('e') || (q.get('t') ? 'moderada' : 'normal'); V.setState(state);
+      V.setTreatment(q.get('t') || null); if (q.get('t') && q.get('s')) V.setStep(+q.get('s'));
+      // flex=dígito:MCF,IFP,IFD;... (graus)
+      for (const f of (q.get('flex') || '').split(';').filter(Boolean)) { const [d, a] = f.split(':'); V.setFinger(+d, a.split(',').map(Number)); }
+      view = q.get('v') || 'obliqua'; if (!q.get('t') || q.get('v')) V.setView(view);
+    }
+    $('lab').checked = !!q.get('labels'); V.setLayer('labels', $('lab').checked); $('skn').checked = !!q.get('skin'); V.setLayer('skin', $('skn').checked); $('oss').checked = !!q.get('ossos'); V.setLayer('soft', !$('oss').checked);
+    V.snap(); render();
+  };
+  V.ready.then(() => { applyHash(); addEventListener('hashchange', applyHash); });
+  const tip = $('tip');
+  V.onPick(p => { if (!p) { tip.hidden = true; return; } tip.hidden = false; tip.querySelector('b').textContent = p.title; tip.querySelector('p').textContent = p.text; tip.style.left = Math.min(p.x + 12, innerWidth - 300) + 'px'; tip.style.top = (p.y + 12) + 'px'; });
+  window.__cv = V;
+</script>
+</body>
+</html>
